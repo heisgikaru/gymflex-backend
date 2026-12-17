@@ -7,45 +7,50 @@ const mongoose = require('mongoose');
 const authRoutes = require('./routes/authRoutes');
 const gymRoutes = require('./routes/gymRoutes');
 const bookingRoutes = require('./routes/bookingRoutes');
+const paymentRoutes = require('./routes/paymentRoutes');
 
 const app = express();
 
 // --- MIDDLEWARE ---
-// This completely relaxes CORS so it won't block port 5174 (or any other port)
+const allowedOrigins = [
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://localhost:5174',
+    'http://127.0.0.1:5174'
+];
+
 app.use(cors({
-    origin: '*', 
+    origin: allowedOrigins,
     credentials: true
 }));
 
 // Parse incoming JSON payloads
 app.use(express.json());
 
-
-// --- DATABASE CONNECTION ---
-mongoose.connect(process.env.MONGO_URI)
-    .then((conn) => {
-        console.log(`MongoDB Connected: ${conn.connection.host}`);
-    })
-    .catch((err) => {
-        console.error(`MongoDB Connection Error: ${err.message}`);
-        process.exit(1);
-    });
-
-
 // --- MOUNT ROUTES ---
 app.use('/api/auth', authRoutes);
 app.use('/api/gyms', gymRoutes);
 app.use('/api/bookings', bookingRoutes);
-app.use('/api/payments', require('./routes/paymentRoutes'));
+app.use('/api/payments', paymentRoutes);
 
 // --- DEFAULT ROUTE ---
 app.get('/', (req, res) => {
     res.send('GymFlex API is running securely...');
 });
 
-
-// --- START SERVER ---
+// --- DATABASE CONNECTION & START SERVER ---
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-    console.log(`Server running securely on port ${PORT}`);
-});
+
+mongoose.connect(process.env.MONGO_URI)
+    .then((conn) => {
+        console.log(`MongoDB Connected: ${conn.connection.host}`);
+        app.listen(PORT, () => {
+            console.log(`Server running securely on port ${PORT}`);
+        });
+    })
+    .catch((err) => {
+        console.error(`MongoDB Connection Error: ${err.message}`);
+        process.exit(1);
+    });
