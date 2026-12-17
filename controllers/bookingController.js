@@ -1,64 +1,98 @@
 const Booking = require('../models/Booking');
 const Gym = require('../models/Gym');
 
-// @desc    Create a new pass booking with real-time Capacity Limit Check
+// @desc    Create a new pass booking
 // @route   POST /api/bookings
-// @access  Private (Clients)
-exports.createBooking = async (req, res) => {
+// @access  Private (Client only)
+const createBooking = async (req, res) => {
     try {
-        const { gymId, bookingDate } = req.body;
+        const { gymId, bookingDate, passPrice } = req.body;
 
-        // 1. Verify Gym exists
+        if (!gymId || !bookingDate) {
+            return res.status(400).json({ message: 'Gym ID and booking date are required.' });
+        }
+
         const gym = await Gym.findById(gymId);
         if (!gym) {
-            return res.status(404).json({ success: false, message: 'Gym not found' });
+            return res.status(404).json({ message: 'Gym not found' });
         }
 
-        // 2. Real-time Capacity Check for requested date
-        const targetDate = new Date(bookingDate);
-        const startOfDay = new Date(targetDate.setHours(0,0,0,0));
-        const endOfDay = new Date(targetDate.setHours(23,59,59,999));
-
-        const activeBookingsCount = await Booking.countDocuments({
-            gym: gymId,
-            status: 'confirmed',
-            bookingDate: { $gte: startOfDay, $lte: endOfDay }
-        });
-
-        // Reject if gym is at capacity limit
-        if (activeBookingsCount >= gym.capacityLimit) {
-            return res.status(400).json({
-                success: false,
-                message: `Booking failed: Gym has reached its maximum capacity of ${gym.capacityLimit} guests for this date.`
-            });
+        // 1. Check if gym is already fully booked
+        if (gym.capacityLimit <= 0) {
+            return res.status(400).json({ message: 'Sorry, this gym is completely fully booked!' });
         }
 
-        // 3. Save Booking
-        const booking = await Booking.create({
+        const finalPrice = Number(passPrice ?? gym.dayPassPrice ?? 0);
+
+        // 2. Create the booking document
+        const booking = new Booking({
+            user: req.user._id || req.user.id,
             gym: gymId,
-            user: req.user.id,
-            bookingDate,
-            passPrice: gym.dayPassPrice
+            bookingDate: new Date(bookingDate),
+            passPrice: finalPrice
         });
+
+        await booking.save();
+        
+
+        // 3. REDUCE THE GYM'S CAPACITY BY 1 AND SAVE
+        if (gym.capacityLimit > 0) {
+             gym.capacityLimit -= 1;
+             await gym.save();
+        }
 
         res.status(201).json({
-            success: true,
-            data: booking,
-            remainingCapacity: gym.capacityLimit - (activeBookingsCount + 1)
+            message: 'Booking successful!',
+            booking,
+            remainingCapacity: gym.capacityLimit
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: error.message });
+        console.error('Error creating booking:', error);
+        res.status(400).json({ message: error.message || 'Error creating booking' });
     }
 };
 
-// @desc    Get user's active bookings
-// @route   GET /api/bookings/my
+// @desc    Get bookings for logged-in user
+// @route   GET /api/bookings/my-bookings
 // @access  Private
-exports.getMyBookings = async (req, res) => {
+const getUserBookings = async (req, res) => {
     try {
-        const bookings = await Booking.find({ user: req.user.id }).populate('gym', 'name location dayPassPrice');
-        res.json({ success: true, count: bookings.length, data: bookings });
+        const userId = req.user._id || req.user.id;
+        const bookings = await Booking.find({ user: userId }).populate('gym', 'name location dayPassPrice');
+        res.status(200).json(bookings);
     } catch (error) {
-        res.status(500).json({ success: false, message: error.message });
+        console.error('Error fetching bookings:', error);
+        res.status(500).json({ message: 'Server error fetching bookings' });
     }
+};
+
+// @desc    Cancel a booking
+// @route   DELETE /api/bookings/:id
+// @access  Private
+const cancelBooking = async (req, res) => {
+    try {
+        const booking = await Booking.findById(req.params.id);
+
+        if (!booking) {
+            return res.status(404).json({ message: 'Booking not found' });
+        }
+
+        if (booking.user.toString() !== (req.user._id || req.user.id).toString()) {
+            return res.status(403).json({ message: 'Not authorized to cancel this booking' });
+        }
+
+        booking.status = 'cancelled';
+        await booking.save();
+
+        res.status(200).json({ message: 'Booking cancelled successfully' });
+    } catch (error) {
+        console.error('Error cancelling booking:', error);
+        res.status(500).json({ message: 'Server error cancelling booking' });
+    }
+};
+
+module.exports = {
+    createBooking,
+    getUserBookings,
+    cancelBooking
 };

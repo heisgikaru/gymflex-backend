@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
 const UserSchema = new mongoose.Schema({
+    // Added the name field here
     name: {
         type: String,
         required: [true, 'Please add a name']

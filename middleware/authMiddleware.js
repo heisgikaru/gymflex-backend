@@ -1,42 +1,35 @@
 const jwt = require('jsonwebtoken');
+const User = require('../models/User');
 
-// Protect routes - Verifies JWT Token
-exports.protect = async (req, res, next) => {
-    let token;
+const protect = async (req, res, next) => {
+  let token;
 
-    if (
-        req.headers.authorization &&
-        req.headers.authorization.startsWith('Bearer')
-    ) {
-        try {
-            // Get token from header (Format: "Bearer <token>")
-            token = req.headers.authorization.split(' ')[1];
-
-            // Verify token
-            const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-            // Attach decoded user metadata to request
-            req.user = decoded; 
-            next();
-        } catch (error) {
-            return res.status(401).json({ success: false, message: 'Not authorized, token verification failed' });
-        }
+  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+    try {
+      token = req.headers.authorization.split(' ')[1];
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      req.user = await User.findById(decoded.id).select('-password');
+      return next();
+    } catch (error) {
+      console.error('Token verification failed:', error);
+      return res.status(401).json({ message: 'Not authorized, token failed' });
     }
+  }
 
-    if (!token) {
-        return res.status(401).json({ success: false, message: 'Not authorized, no token provided' });
-    }
+  if (!token) {
+    return res.status(401).json({ message: 'Not authorized, no token' });
+  }
 };
 
-// Role-Based Access Control Guard
-exports.authorize = (...roles) => {
-    return (req, res, next) => {
-        if (!roles.includes(req.user.role)) {
-            return res.status(403).json({
-                success: false,
-                message: `User role '${req.user.role}' is not authorized to access this route`
-            });
-        }
-        next();
-    };
+const authorize = (...roles) => {
+  return (req, res, next) => {
+    if (!req.user || !roles.includes(req.user.role)) {
+      return res.status(403).json({
+        message: 'User role is not authorized to access this route'
+      });
+    }
+    next();
+  };
 };
+
+module.exports = { protect, authorize };

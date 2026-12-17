@@ -1,29 +1,27 @@
 const mongoose = require('mongoose');
 
-const GymSchema = new mongoose.Schema({
-    host: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'User',
-        required: true
+const gymSchema = new mongoose.Schema({
+    name: { 
+        type: String, 
+        required: [true, 'Gym name is required'] 
     },
-    name: {
-        type: String,
-        required: [true, 'Please add a gym name'],
-        trim: true
+    description: { 
+        type: String, 
+        required: [true, 'Description is required'] 
     },
-    description: {
-        type: String,
-        required: [true, 'Please add a description']
+    dayPassPrice: { 
+        type: Number, 
+        required: [true, 'Day pass price is required'] 
     },
-    dayPassPrice: {
-        type: Number,
-        required: [true, 'Please specify day pass price in KSh']
+    capacityLimit: { 
+        type: Number, 
+        required: [true, 'Capacity limit is required'] 
     },
-    capacityLimit: {
-        type: Number,
-        required: [true, 'Please set maximum active guest capacity limit']
+    host: { 
+        type: mongoose.Schema.Types.ObjectId, 
+        ref: 'User', 
+        required: [true, 'Host user reference is required'] 
     },
-    // GeoJSON Point for Leaflet.js map integration and MongoDB geospatial queries
     location: {
         type: {
             type: String,
@@ -31,19 +29,13 @@ const GymSchema = new mongoose.Schema({
             default: 'Point'
         },
         coordinates: {
-            type: [Number], // Format: [longitude, latitude]
-            required: true
-        },
-        formattedAddress: String
-    },
-    amenities: [String],
-    createdAt: {
-        type: Date,
-        default: Date.now
+            type: [Number], // [longitude, latitude]
+            required: [true, 'Location coordinates are required']
+        }
     }
-});
+}, { timestamps: true });
 
-// Create 2dsphere index for spatial queries ($near)
-GymSchema.index({ location: '2dsphere' });
+// Create 2dsphere index for spatial queries
+gymSchema.index({ location: '2dsphere' });
 
-module.exports = mongoose.model('Gym', GymSchema);
+module.exports = mongoose.model('Gym', gymSchema);
